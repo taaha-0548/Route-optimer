@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Route Optimizer - Dijkstra + ML</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+            background: #000;
+            min-height: 100vh;
+            padding: 0;
+            color: #e0e0e0;
+            overflow: hidden;
+        }
+
+        .container {
+            display: grid;
+            grid-template-columns: 380px 1fr;
+            gap: 0;
+            height: 100vh;
+        }
+
+        .control-panel {
+            background: #0a0a0a;
+            padding: 32px 28px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            overflow-y: auto;
+            border-right: 1px solid #1a1a1a;
+            box-shadow: 2px 0 10px rgba(0, 0, 0, 0.8);
+        }
+
+        .control-panel::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .control-panel::-webkit-scrollbar-track {
+            background: #000;
+        }
+
+        .control-panel::-webkit-scrollbar-thumb {
+            background: #333;
+            border-radius: 3px;
+        }
+
+        .control-panel::-webkit-scrollbar-thumb:hover {
+            background: #444;
+        }
+
+        .header {
+            text-align: center;
+            border-bottom: 2px solid #222;
+            padding-bottom: 20px;
+        }
+
+        .header h1 {
+            color: #fff;
+            font-size: 26px;
+            font-weight: 700;
+            margin-bottom: 6px;
+            letter-spacing: -0.5px;
+        }
+
+        .header p {
+            color: #888;
+            font-size: 12px;
+            font-weight: 500;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+
+        .form-group {
+            margin-bottom: 18px;
+        }
+
+        .form-group label {
+            display: block;
+            font-weight: 600;
+            color: #fff;
+            margin-bottom: 8px;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+
+        .input-group input {
+            flex: 1;
+        }
+
+        .input-group button {
+            padding: 10px 12px;
+            background: #222;
+            color: #fff;
+            border: 1px solid #333;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 11px;
+            font-weight: 600;
+            transition: all 0.2s ease;
+        }
+
+        .input-group button:hover {
+            background: #333;
+            border-color: #444;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 11px 12px;
+            border: 1px solid #222;
+            border-radius: 6px;
+            font-size: 13px;
+            background: #111;
+            color: #fff;
+            transition: all 0.2s ease;
+        }
+
+        input::placeholder {
+            color: #555;
+        }
+
+        select {
+            background: #111 url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e") no-repeat;
+            background-position: right 10px center;
+            background-size: 18px;
+            padding-right: 36px;
+            appearance: none;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            cursor: pointer;
+        }
+
+        input:focus, select:focus {
+            outline: none;
+            border-color: #555;
+            background-color: #151515;
+        }
+
+        .btn-calculate {
+            width: 100%;
+            padding: 13px 16px;
+            background: #fff;
+            color: #000;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            letter-spacing: 0.5px;
+            margin-top: 6px;
+        }
+
+        .btn-calculate:hover {
+            background: #f0f0f0;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(255, 255, 255, 0.1);
+        }
+
+        .btn-calculate:active {
+            transform: translateY(0);
+        }
+
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 12px 0;
+            padding: 12px;
+            background: #111;
+            border: 1px solid #222;
+            border-radius: 6px;
+        }
+
+        .checkbox-group input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+            accent-color: #fff;
+        }
+
+        .checkbox-group label {
+            margin: 0;
+            cursor: pointer;
+            font-size: 13px;
+            color: #e0e0e0;
+        }
+
+        .results {
+            background: #111;
+            padding: 18px;
+            border-radius: 6px;
+            border: 1px solid #222;
+        }
+
+        .results h3 {
+            color: #fff;
+            margin-bottom: 14px;
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        .result-item {
+            margin-bottom: 16px;
+            padding-bottom: 14px;
+            border-bottom: 1px solid #222;
+        }
+
+        .result-item:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+
+        .route-label {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            letter-spacing: 0.5px;
+        }
+
+        .baseline {
+            background: #1a3a4a;
+            color: #7dd3fc;
+            border: 1px solid #2a4a5a;
+        }
+
+        .optimized {
+            background: #2a3a1a;
+            color: #86efac;
+            border: 1px solid #3a4a2a;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 13px;
+        }
+
+        .stat-label {
+            color: #888;
+            font-weight: 500;
+        }
+
+        .stat-value {
+            color: #fff;
+            font-weight: 600;
+            font-family: 'Monaco', 'Courier New', monospace;
+        }
+
+        .improvement-badge {
+            display: inline-block;
+            background: #1a3a1a;
+            color: #86efac;
+            padding: 6px 10px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-top: 8px;
+            border: 1px solid #2a4a2a;
+        }
+
+        .improvement-badge.negative {
+            background: #3a1a1a;
+            color: #fca5a5;
+            border-color: #4a2a2a;
+        }
+
+        .error-message {
+            background: #2a1a1a;
+            color: #ff6b6b;
+            padding: 11px 12px;
+            border-radius: 6px;
+            border: 1px solid #3a2a2a;
+            margin-bottom: 14px;
+            font-size: 12px;
+            display: none;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            color: #e0e0e0;
+            font-weight: 600;
+            font-size: 13px;
+        }
+
+        .spinner {
+            border: 2px solid #333;
+            border-top: 2px solid #fff;
+            border-radius: 50%;
+            width: 18px;
+            height: 18px;
+            animation: spin 0.8s linear infinite;
+            display: inline-block;
+            margin-right: 8px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        #map {
+            border-radius: 0;
+            box-shadow: -2px 0 10px rgba(0, 0, 0, 0.8);
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 18px;
+            padding: 14px;
+            background: #111;
+            border: 1px solid #222;
+            border-radius: 6px;
+            font-size: 11px;
+        }
+
+        .stat-box {
+            padding: 10px 12px;
+            background: #0a0a0a;
+            border-radius: 4px;
+            border: 1px solid #222;
+        }
+
+        .stat-box-label {
+            color: #888;
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-weight: 600;
+        }
+
+        .stat-box-value {
+            color: #fff;
+            font-weight: 700;
+            font-size: 16px;
+            margin-top: 5px;
+            font-family: 'Monaco', 'Courier New', monospace;
+        }
+
+        .info-box {
+            background: #1a2a3a;
+            border-left: 3px solid #4a9eff;
+            padding: 11px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            color: #8ab4f8;
+            margin-bottom: 14px;
+            border: 1px solid #2a3a4a;
+        }
+
+        @media (max-width: 1024px) {
+            .container {
+                grid-template-columns: 1fr;
+                height: auto;
+            }
+
+            .control-panel {
+                max-height: 400px;
+            }
+        }
+
+        .suggestions-list {
+            position: absolute;
+            background: #1a1a1a;
+            border: 1px solid #333;
+            border-top: none;
+            border-radius: 0 0 6px 6px;
+            max-height: 200px;
+            overflow-y: auto;
+            width: calc(100% - 24px);
+            z-index: 1000;
+            display: none;
+        }
+
+        .suggestions-list.active {
+            display: block;
+        }
+
+        .suggestion-item {
+            padding: 10px 12px;
+            color: #e0e0e0;
+            cursor: pointer;
+            font-size: 12px;
+            border-bottom: 1px solid #222;
+            transition: background 0.2s ease;
+        }
+
+        .suggestion-item:hover {
+            background: #222;
+        }
+
+        .suggestion-item:last-child {
+            border-bottom: none;
+        }
+
+        .suggestion-name {
+            font-weight: 600;
+            color: #fff;
+        }
+
+        .suggestion-type {
+            font-size: 11px;
+            color: #666;
+        }
+
+        .suggestion-keywords {
+            font-size: 10px;
+            color: #555;
+            margin-top: 3px;
+            font-style: italic;
+        }
+
+        .suggestion-meta {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            font-size: 11px;
+            margin-top: 2px;
+        }
+
+        .suggestion-address {
+            font-size: 10px;
+            color: #444;
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        /* Leaflet popup styling */
+        .leaflet-popup-content-wrapper {
+            background: #1a1a1a !important;
+            border-radius: 6px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.8);
+        }
+
+        .leaflet-popup-content {
+            color: #fff;
+            font-size: 12px;
+            margin: 0;
+        }
+
+        .leaflet-popup-content b {
+            color: #00ff00;
+            font-weight: 700;
+        }
+
+        .leaflet-popup-tip {
+            background: #1a1a1a !important;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="control-panel">
+            <div class="header">
+                <h1>Route Optimizer</h1>
+                <p>Dijkstra Algorithm + Machine Learning</p>
+            </div>
+
+            <div class="info-box">
+                Click on map or enter coordinates to set start and end points
+            </div>
+
+            <div class="form-group">
+                <label>Start Location</label>
+                <input type="text" id="startSearch" placeholder="Search locations..." />
+                <div id="startSuggestions" class="suggestions-list"></div>
+                <div class="input-group" style="margin-top: 8px;">
+                    <input type="number" id="startLat" placeholder="Latitude" step="0.0001" />
+                    <input type="number" id="startLon" placeholder="Longitude" step="0.0001" />
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>End Location</label>
+                <input type="text" id="endSearch" placeholder="Search locations..." />
+                <div id="endSuggestions" class="suggestions-list"></div>
+                <div class="input-group" style="margin-top: 8px;">
+                    <input type="number" id="endLat" placeholder="Latitude" step="0.0001" />
+                    <input type="number" id="endLon" placeholder="Longitude" step="0.0001" />
+                </div>
+            </div>
+
+            <div class="checkbox-group">
+                <input type="checkbox" id="useMl" checked />
+                <label for="useMl">Compare with ML-Optimized Route</label>
+            </div>
+
+            <button class="btn-calculate" onclick="calculateRoute()">Calculate Route</button>
+
+            <div class="loading" id="loading">
+                <span class="spinner"></span>
+                Computing routes...
+            </div>
+
+            <div class="error-message" id="errorMessage"></div>
+
+            <div class="results" id="results" style="display: none;">
+                <h3>Results</h3>
+
+                <div class="result-item">
+                    <span class="route-label baseline">BASELINE ROUTE</span>
+                    <div class="stat-row">
+                        <span class="stat-label">Travel Time:</span>
+                        <span class="stat-value"><span id="baselineTime">--</span> min</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label">Distance:</span>
+                        <span class="stat-value"><span id="baselineDistance">--</span> km</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label">Nodes:</span>
+                        <span class="stat-value"><span id="baselineNodes">--</span></span>
+                    </div>
+                </div>
+
+                <div class="result-item" id="optimizedResults" style="display: none;">
+                    <span class="route-label optimized">ML-OPTIMIZED ROUTE</span>
+                    <div class="stat-row">
+                        <span class="stat-label">Travel Time:</span>
+                        <span class="stat-value"><span id="optimizedTime">--</span> min</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label">Distance:</span>
+                        <span class="stat-value"><span id="optimizedDistance">--</span> km</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label">Nodes:</span>
+                        <span class="stat-value"><span id="optimizedNodes">--</span></span>
+                    </div>
+                    <div class="improvement-badge" id="improvementBadge">
+                        Improvement: --
+                    </div>
+                </div>
+            </div>
+
+            <div class="stats-grid" id="statsGrid" style="display: none;">
+                <div class="stat-box">
+                    <div class="stat-box-label">Network Nodes</div>
+                    <div class="stat-box-value" id="statNodes">--</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-box-label">Network Edges</div>
+                    <div class="stat-box-value" id="statEdges">--</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="map"></div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
+    <script>
+        let map;
+        let startMarker = null;
+        let endMarker = null;
+        let baselinePolyline = null;
+        let optimizedPolyline = null;
+        let mapClickMode = null;
+        let allLocations = [];
+
+        const sampleRoutes = {
+            'clifton_airport': {
+                name: 'Clifton to Airport',
+                start: { lat: 24.7750, lon: 66.9950, name: 'Clifton Road' },
+                end: { lat: 24.8520, lon: 67.1600, name: 'Airport Road' }
+            },
+            'downtown_beach': {
+                name: 'Downtown to Beach',
+                start: { lat: 24.8550, lon: 67.0100, name: 'I.I. Chundrigar Road' },
+                end: { lat: 24.7650, lon: 67.0050, name: 'Clifton Beach' }
+            },
+            'airport_plaza': {
+                name: 'Airport to Plaza',
+                start: { lat: 24.8500, lon: 67.1600, name: 'Airport Road' },
+                end: { lat: 24.8100, lon: 67.0750, name: 'Tariq Road' }
+            },
+            'mall_port': {
+                name: 'Mall to Port',
+                start: { lat: 24.8350, lon: 67.0350, name: 'Khalid Bin Waleed Road' },
+                end: { lat: 24.8200, lon: 67.0250, name: 'Port Road' }
+            },
+            'university_market': {
+                name: 'University to Market',
+                start: { lat: 24.8850, lon: 67.1200, name: 'University Road' },
+                end: { lat: 24.8700, lon: 67.0350, name: 'Saddar Bazaar' }
+            }
+        };
+
+        function filterLocations(query, isStart = true) {
+            if (!query || query.length < 2) {
+                const suggestionsId = isStart ? 'startSuggestions' : 'endSuggestions';
+                document.getElementById(suggestionsId).classList.remove('active');
+                return;
+            }
+
+            const suggestionsId = isStart ? 'startSuggestions' : 'endSuggestions';
+            const suggestionsDiv = document.getElementById(suggestionsId);
+            
+            // Show loading state
+            suggestionsDiv.innerHTML = '<div style="padding: 10px; color: #888; font-size: 12px;">Searching...</div>';
+            suggestionsDiv.classList.add('active');
+            
+            // Call Overpass API when user stops typing (500ms delay)
+            // Clear any previous timeout
+            const overpassTimeoutKey = isStart ? 'startOverpassTimeout' : 'endOverpassTimeout';
+            clearTimeout(window[overpassTimeoutKey]);
+            
+            window[overpassTimeoutKey] = setTimeout(() => {
+                console.log(`[Overpass] Searching for: ${query}`);
+                fetch(`/api/search-overpass?q=${encodeURIComponent(query)}&limit=15`)
+                    .then(res => res.json())
+                    .then(overpassResults => {
+                        // If Overpass returns meaningful results, display them
+                        if (Array.isArray(overpassResults) && overpassResults.length > 0 && 
+                            overpassResults[0].latitude !== undefined) {
+                            console.log(`[Overpass] Got ${overpassResults.length} results`);
+                            displaySuggestions(overpassResults, query, suggestionsDiv, isStart);
+                        } else {
+                            console.log('[Overpass] No results found');
+                            suggestionsDiv.innerHTML = '<div style="padding: 10px; color: #888; font-size: 12px;">No results found</div>';
+                        }
+                    })
+                    .catch(err => {
+                        console.log(`[Overpass] Error: ${err}`);
+                        suggestionsDiv.innerHTML = '<div style="padding: 10px; color: #f00; font-size: 12px;">Search error</div>';
+                    });
+            }, 500); // Wait 500ms after user stops typing
+        }
+
+        function displaySuggestions(locations, query, suggestionsDiv, isStart) {
+            const queryLower = query.toLowerCase();
+            
+            suggestionsDiv.innerHTML = locations.map((loc, idx) => {
+                let keywordsDisplay = '';
+                let addressDisplay = '';
+                
+                if (loc.keywords && loc.keywords.length > 0) {
+                    // Show keywords relevant to search if available
+                    const relevantKeywords = loc.keywords.filter(k => 
+                        k.toLowerCase().includes(queryLower)
+                    );
+                    const displayKeywords = relevantKeywords.length > 0 
+                        ? relevantKeywords.slice(0, 2) 
+                        : loc.keywords.slice(0, 2);
+                    keywordsDisplay = `<div class="suggestion-keywords">${displayKeywords.join(', ')}</div>`;
+                }
+                
+                if (loc.address) {
+                    const addrPreview = loc.address.split(',')[0]; // First part of address
+                    if (addrPreview && addrPreview.length > 3) {
+                        addressDisplay = `<div class="suggestion-address">${addrPreview}</div>`;
+                    }
+                }
+                
+                // Use latitude/longitude or lat/lon (Overpass API compatibility)
+                const lat = loc.latitude || loc.lat;
+                const lon = loc.longitude || loc.lon;
+                
+                return `
+                <div class="suggestion-item" onclick="selectLocation(${lat}, ${lon}, ${isStart}, '${loc.name.replace(/'/g, "\\'")}')">
+                    <div class="suggestion-name">${loc.name}</div>
+                    <div class="suggestion-meta">
+                        <span class="suggestion-type">${loc.type}</span>
+                        ${addressDisplay}
+                    </div>
+                    ${keywordsDisplay}
+                </div>
+            `}).join('');
+            suggestionsDiv.classList.add('active');
+        }
+
+        function selectLocation(lat, lon, isStart, name) {
+            if (isStart) {
+                document.getElementById('startLat').value = lat.toFixed(4);
+                document.getElementById('startLon').value = lon.toFixed(4);
+                document.getElementById('startSearch').value = name;
+                document.getElementById('startSuggestions').classList.remove('active');
+                updateStartMarker(lat, lon);
+                // Zoom to start location
+                if (map) {
+                    map.setView([lat, lon], 15);
+                }
+            } else {
+                document.getElementById('endLat').value = lat.toFixed(4);
+                document.getElementById('endLon').value = lon.toFixed(4);
+                document.getElementById('endSearch').value = name;
+                document.getElementById('endSuggestions').classList.remove('active');
+                updateEndMarker(lat, lon);
+                // Zoom to end location
+                if (map) {
+                    map.setView([lat, lon], 15);
+                }
+            }
+        }
+
+        function loadSample() {
+            const select = document.getElementById('sampleLocations');
+            const sampleKey = select.value;
+
+            if (!sampleKey || !sampleRoutes[sampleKey]) return;
+
+            const sample = sampleRoutes[sampleKey];
+            document.getElementById('startLat').value = sample.start.lat;
+            document.getElementById('startLon').value = sample.start.lon;
+            document.getElementById('endLat').value = sample.end.lat;
+            document.getElementById('endLon').value = sample.end.lon;
+
+            updateStartMarker(sample.start.lat, sample.start.lon);
+            updateEndMarker(sample.end.lat, sample.end.lon);
+
+            const bounds = L.latLngBounds([
+                [sample.start.lat, sample.start.lon],
+                [sample.end.lat, sample.end.lon]
+            ]);
+            setTimeout(() => map && map.fitBounds(bounds.pad(0.1)), 100);
+        }
+
+        function initMap() {
+            const center = [24.8607, 67.0011];
+            map = L.map('map').setView(center, 12);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors',
+                maxZoom: 19,
+            }).addTo(map);
+
+            map.on('click', function(e) {
+                if (mapClickMode === 'start') {
+                    document.getElementById('startLat').value = e.latlng.lat.toFixed(4);
+                    document.getElementById('startLon').value = e.latlng.lng.toFixed(4);
+                    updateStartMarker(e.latlng.lat, e.latlng.lng);
+                    mapClickMode = null;
+                } else if (mapClickMode === 'end') {
+                    document.getElementById('endLat').value = e.latlng.lat.toFixed(4);
+                    document.getElementById('endLon').value = e.latlng.lng.toFixed(4);
+                    updateEndMarker(e.latlng.lat, e.latlng.lng);
+                    mapClickMode = null;
+                }
+            });
+
+            loadStats();
+        }
+
+        function setStartFromMap() {
+            mapClickMode = 'start';
+            alert('Click on map to set start point');
+        }
+
+        function setEndFromMap() {
+            mapClickMode = 'end';
+            alert('Click on map to set end point');
+        }
+
+        function updateStartMarker(lat, lon) {
+            if (startMarker) {
+                map.removeLayer(startMarker);
+            }
+            // Create a larger, more visible marker
+            startMarker = L.circleMarker([lat, lon], {
+                radius: 12,
+                fillColor: '#00ff00',
+                color: '#fff',
+                weight: 3,
+                opacity: 1,
+                fillOpacity: 0.95,
+                className: 'start-marker'
+            });
+            
+            // Get the location name from input
+            const startName = document.getElementById('startSearch').value || 'Start Point';
+            startMarker.bindPopup(`<b>Start: ${startName}</b>`).openPopup();
+            startMarker.addTo(map);
+        }
+
+        function updateEndMarker(lat, lon) {
+            if (endMarker) {
+                map.removeLayer(endMarker);
+            }
+            // Create a larger, more visible marker
+            endMarker = L.circleMarker([lat, lon], {
+                radius: 12,
+                fillColor: '#ff0000',
+                color: '#fff',
+                weight: 3,
+                opacity: 1,
+                fillOpacity: 0.95,
+                className: 'end-marker'
+            });
+            
+            // Get the location name from input
+            const endName = document.getElementById('endSearch').value || 'End Point';
+            endMarker.bindPopup(`<b>End: ${endName}</b>`).openPopup();
+            endMarker.addTo(map);
+        }
+
+        function calculateRoute() {
+            const startLat = document.getElementById('startLat').value;
+            const startLon = document.getElementById('startLon').value;
+            const endLat = document.getElementById('endLat').value;
+            const endLon = document.getElementById('endLon').value;
+            const useMl = document.getElementById('useMl').checked;
+
+            if (!startLat || !startLon || !endLat || !endLon) {
+                showError('Please enter both start and end coordinates');
+                return;
+            }
+
+            // Update markers
+            updateStartMarker(parseFloat(startLat), parseFloat(startLon));
+            updateEndMarker(parseFloat(endLat), parseFloat(endLon));
+
+            // Zoom out to fit both markers BEFORE calculating route
+            if (startMarker && endMarker) {
+                const group = new L.featureGroup([startMarker, endMarker]);
+                map.fitBounds(group.getBounds().pad(0.25));
+            }
+
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('errorMessage').style.display = 'none';
+            document.getElementById('results').style.display = 'none';
+
+            fetch('/api/route', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    start_lat: parseFloat(startLat),
+                    start_lon: parseFloat(startLon),
+                    end_lat: parseFloat(endLat),
+                    end_lon: parseFloat(endLon),
+                    use_ml: useMl
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                document.getElementById('loading').style.display = 'none';
+
+                if (data.error) {
+                    showError(data.error);
+                    return;
+                }
+
+                displayResults(data);
+            })
+            .catch(err => {
+                document.getElementById('loading').style.display = 'none';
+                showError('Error: ' + err.message);
+            });
+        }
+
+        function displayResults(data) {
+            if (baselinePolyline) map.removeLayer(baselinePolyline);
+            if (optimizedPolyline) map.removeLayer(optimizedPolyline);
+
+            const baseline = data.baseline;
+            
+            // Baseline route - bright blue
+            baselinePolyline = L.polyline(baseline.path, {
+                color: '#0088ff',
+                weight: 5,
+                opacity: 0.85,
+                lineCap: 'round',
+                lineJoin: 'round'
+            }).addTo(map);
+
+            document.getElementById('baselineTime').textContent = baseline.time_m.toFixed(2);
+            document.getElementById('baselineDistance').textContent = baseline.distance_km.toFixed(2);
+            document.getElementById('baselineNodes').textContent = baseline.nodes;
+
+            if (data.optimized) {
+                const optimized = data.optimized;
+                
+                // ML-optimized route - neon green with dashed style
+                optimizedPolyline = L.polyline(optimized.path, {
+                    color: '#00ff00',
+                    weight: 6,
+                    opacity: 1,
+                    dashArray: '10, 5',
+                    lineCap: 'round',
+                    lineJoin: 'round'
+                }).addTo(map);
+
+                document.getElementById('optimizedTime').textContent = optimized.time_m.toFixed(2);
+                document.getElementById('optimizedDistance').textContent = optimized.distance_km.toFixed(2);
+                document.getElementById('optimizedNodes').textContent = optimized.nodes;
+
+                const improvementBadge = document.getElementById('improvementBadge');
+                if (optimized.improvement_pct < 0) {
+                    improvementBadge.classList.add('negative');
+                    improvementBadge.innerHTML = `Slower by ${Math.abs(optimized.improvement_pct).toFixed(2)}%`;
+                } else {
+                    improvementBadge.classList.remove('negative');
+                    improvementBadge.innerHTML = `Improvement: ${optimized.improvement_pct.toFixed(2)}%`;
+                }
+
+                document.getElementById('optimizedResults').style.display = 'block';
+            } else {
+                document.getElementById('optimizedResults').style.display = 'none';
+            }
+
+            // Fit bounds to show entire route with markers
+            const group = new L.featureGroup([baselinePolyline]);
+            if (optimizedPolyline) group.addLayer(optimizedPolyline);
+            if (startMarker) group.addLayer(startMarker);
+            if (endMarker) group.addLayer(endMarker);
+            
+            // Fit to bounds with padding - increased padding (0.25) to ensure both source and destination are clearly visible
+            if (group.getLayers().length > 0) {
+                map.fitBounds(group.getBounds().pad(0.25));
+            }
+
+            document.getElementById('results').style.display = 'block';
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('errorMessage');
+            errorDiv.textContent = message;
+            errorDiv.style.display = 'block';
+        }
+
+        function loadStats() {
+            fetch('/api/stats')
+                .then(res => res.json())
+                .then(data => {
+                    document.getElementById('statNodes').textContent = data.nodes.toLocaleString();
+                    document.getElementById('statEdges').textContent = data.edges.toLocaleString();
+                    document.getElementById('statsGrid').style.display = 'grid';
+                });
+        }
+
+        window.addEventListener('load', initMap);
+        window.addEventListener('load', () => {
+            // No need to load cached locations - using Overpass API only
+            
+            // Debounced search to reduce filter calls
+            let startSearchTimeout;
+            let endSearchTimeout;
+            let startOverpassTimeout;
+            let endOverpassTimeout;
+            
+            document.getElementById('startSearch').addEventListener('input', (e) => {
+                clearTimeout(startSearchTimeout);
+                startSearchTimeout = setTimeout(() => filterLocations(e.target.value, true), 100);
+            });
+            
+            document.getElementById('endSearch').addEventListener('input', (e) => {
+                clearTimeout(endSearchTimeout);
+                endSearchTimeout = setTimeout(() => filterLocations(e.target.value, false), 100);
+            });
+            
+            // Close suggestions when clicking outside
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('.form-group')) {
+                    document.getElementById('startSuggestions').classList.remove('active');
+                    document.getElementById('endSuggestions').classList.remove('active');
+                }
+            });
+        });
+    </script>
+</body>
+</html>
